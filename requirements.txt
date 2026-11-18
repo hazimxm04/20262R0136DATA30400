@@ -1,0 +1,4 @@
+numpy
+bm25s
+PyStemmer
+tqdm
