@@ -1,4 +1,7 @@
 numpy
+tqdm
 bm25s
 PyStemmer
-tqdm
+sentence-transformers
+torch
+lightgbm
