@@ -1,4 +1,4 @@
-# DATA304 Final Project Fall 2026: Which Product Are These Reviews About? (
+# DATA304 Final Project Fall 2026: Which Product Are These Reviews About?
  
 Problem Statement: Given five reviews of one product, retrieve the correct
 product from a 50,000-item catalog and return ten ranked candidates per query.
@@ -129,10 +129,15 @@ numbers; they are not part of the submitted pipeline.
  
 ## Model compliance
  
-All three encoders used during development (`all-mpnet-base-v2`, `all-roberta-large-v1`,
-`all-MiniLM-L6-v2`) come from the sentence-transformers `all-*` family, trained on the same
-1B-pair corpus. That corpus's dataset table was checked and contains no Amazon dataset.
-The `multi-qa-*` family was deliberately avoided, as its training data includes Amazon-QA.
+All four encoders used during development (`all-mpnet-base-v2`, `all-roberta-large-v1`,
+`all-MiniLM-L6-v2` and `all-distilroberta-v1`) come from the sentence-transformers `all-*`
+family, fine-tuned from their respective base models on the same 1B-pair corpus. That corpus's
+dataset table was checked and contains no Amazon dataset: its sources are Reddit, Stack
+Exchange, S2ORC, WikiAnswers, PAQ, MS MARCO, Yahoo Answers, image captions and similar.
+
+The `multi-qa-*` family was considered and deliberately avoided: it is attractive for this task,
+being trained for asymmetric query-to-document retrieval, but its training data includes
+Amazon-QA, which the course's Honor Code rules out.
  
 ---
  
@@ -144,5 +149,3 @@ the resulting submission scored **0.75878** against the submitted run's **0.7596
 The two prediction files differ only by reordering among near-tied candidates. Document
 embeddings are cached as float16 and GPU matrix operations are not bit-reproducible, so
 byte-identical output is not achievable; the pipeline, the flags and the result reproduce.
- 
-
