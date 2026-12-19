@@ -28,6 +28,9 @@ p.add_argument("--leaves", type=int, default=31)
 p.add_argument("--folds", type=int, default=5)
 p.add_argument("--min_child", type=int, default=20)
 p.add_argument("--drop", default="", help="comma-separated feature names to leave out, e.g. doclen,titlelen")
+p.add_argument("--exclude_known", action="store_true",
+               help="push products that are train_gold answers to the bottom of the ranking (assumes test "
+                    "answers are disjoint from train answers). Honest val: only the tr-split golds are excluded.")
 args = p.parse_args()
 set_seed()
 os.makedirs("outputs", exist_ok=True)
@@ -111,7 +114,11 @@ def ranker():
                           verbose=-1)
 
 
-_, val_q = split_train_val(load_instances("train_gold.json"))
+train_all = load_instances("train_gold.json")
+tr_part, val_q = split_train_val(train_all)
+tr_gold = np.array([id2idx[t["item_id"]] for t in tr_part])      # val CV: exclude only these
+all_gold = np.array([id2idx[t["item_id"]] for t in train_all])    # test: exclude all 20,000
+sfx = "_excl" if args.exclude_known else ""
 Xv, Cv = build(val_q)
 gold = np.array([id2idx[q["item_id"]] for q in val_q])
 yv = (Cv == gold[:, None]).astype(int).reshape(-1)
@@ -122,13 +129,18 @@ print(f"candidate recall@{NC}: {(Cv == gold[:, None]).any(1).mean():.4f}   fusio
 if args.mode == "val":
     perm = np.random.RandomState(42).permutation(nv)
     hit = np.zeros(nv, dtype=bool)
+    cv_top = np.zeros((nv, 10), dtype=int)
     for k in range(args.folds):
         te = perm[k::args.folds]; tr = np.setdiff1d(perm, te)
         rows = lambda qs: (qs[:, None] * NC + np.arange(NC)).reshape(-1)
         m = ranker().fit(Xv[rows(tr)], yv[rows(tr)], group=[NC] * len(tr))
         sc = m.predict(Xv[rows(te)]).reshape(len(te), NC)
+        if args.exclude_known:
+            sc = np.where(np.isin(Cv[te], tr_gold), -1e9, sc)
         top = np.take_along_axis(Cv[te], np.argsort(-sc, axis=1)[:, :10], axis=1)
         hit[te] = (top == gold[te][:, None]).any(1)
+        cv_top[te] = top
+    np.savez(f"outputs/ltr_cv_val{sfx}.npz", top=cv_top, cand=Cv, gold=gold)   # out-of-fold rankings, used by 07_cases.py
     r = hit.mean()
     print(f"LTR {args.folds}-fold CV val Recall@10: {r:.4f}")
     with open("outputs/results_log.csv", "a") as f:
@@ -140,8 +152,10 @@ else:
     test_q = load_instances("test_queries.json")
     Xt, Ct = build(test_q)
     sc = m.predict(Xt).reshape(len(test_q), NC)
+    if args.exclude_known:
+        sc = np.where(np.isin(Ct, all_gold), -1e9, sc)
     top = np.take_along_axis(Ct, np.argsort(-sc, axis=1)[:, :10], axis=1)
     out = {q["query_id"]: [ids[j] for j in row] for q, row in zip(test_q, top)}
-    path = f"outputs/ltr_{tag}_submission.csv"
+    path = f"outputs/ltr_{tag}{sfx}_submission.csv"
     write_submission(out, test_q, path)
     print("wrote", path)
